@@ -1,0 +1,1 @@
+# gint-inventory-web
