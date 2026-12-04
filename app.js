@@ -8,7 +8,8 @@ const shortDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', yea
 const timestamp = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 let mode = 'in';
 let activeTab = 'in';
-const tabs = ['in', 'out', 'stock'];
+const tabs = ['in', 'out', 'stock', 'repair'];
+let editingRepair;
 const integer = new Intl.NumberFormat('ko-KR');
 const rackOrder = new Intl.Collator('ko-KR', { numeric: true });
 let pending;
@@ -42,6 +43,7 @@ async function change(action, report = show) {
     const result = await api('/api/movement', action);
     applyState(result);
     report(result.message);
+    return true;
   } catch (error) {
     report(error.message, true);
   }
@@ -124,7 +126,10 @@ async function scan(raw) {
     if (mode === 'out') {
       const result = await api('/api/state');
       applyState(result);
-      if (activeTab === 'out' && !pendingOut) prepareOut(item, raw);
+      if (activeTab === 'out' && !pendingOut) {
+        const part = read().parts.find(part => part.barcode === item.sku);
+        prepareOut(part ? { ...item, sku: part.sku } : item, raw);
+      }
       return;
     }
     const result = await api('/api/scan', { raw, direction: mode });
@@ -146,7 +151,7 @@ function selectTab(next) {
   activeTab = next;
   closeRegister();
   const overview = next === 'stock';
-  get('workArea').hidden = overview;
+  get('workArea').hidden = overview || next === 'repair';
   get('stockFilters').hidden = !overview;
   get('visibleParts').hidden = !overview;
   get(overview ? 'stockOverview' : 'stockSide').append(get('stockList'));
@@ -156,7 +161,8 @@ function selectTab(next) {
     get(id).tabIndex = id === next ? 0 : -1;
     get(id + 'Panel').hidden = id !== next;
   }
-  if (overview) {
+  if (overview || next === 'repair') {
+    if (next === 'repair' && !get('repairDate').value) get('repairDate').value = shortDate.format(new Date());
     render();
     refresh();
     return;
@@ -308,13 +314,30 @@ function renderInventory(parts, balances) {
   const inventory = get('inventory');
   inventory.replaceChildren();
   for (const part of parts) {
-    if (!`${part.sku} ${part.name} ${part.maker} ${part.rack ?? ''}`.toLowerCase().includes(query)) continue;
+    if (!`${part.sku} ${part.name} ${part.maker} ${part.rack ?? ''} ${part.barcode ?? ''}`.toLowerCase().includes(query)) continue;
     const qty = balances.get(part.sku) ?? 0;
     if (rack !== 'all' && (rack === 'missing' ? Boolean(part.rack) : rack !== 'rack:' + part.rack)) continue;
+    if (quantity === 'low' && !(part.targetStock != null && qty < part.targetStock)) continue;
     if ((quantity === 'available' && qty === 0) || (quantity === 'empty' && qty > 0)) continue;
     const row = inventory.insertRow();
     cell(row, [part.maker, part.name].filter(Boolean).join(' '));
-    cell(row, part.sku);
+    const identity = cell(row, part.sku);
+    if (overview) {
+      if (part.barcode) identity.append(document.createElement('br'), part.barcode);
+      identity.append(document.createElement('br'));
+      button(identity, '바코드·적정재고 수정', () => {
+        const barcode = prompt('별도 바코드 (없으면 빈칸)', part.barcode || '');
+        if (barcode === null) return;
+        const target = prompt('적정재고 (미지정은 빈칸)', part.targetStock ?? '');
+        if (target === null) return;
+        const trimmed = target.trim();
+        change({ type: 'part_details', sku: part.sku, barcode: barcode.trim(),
+          targetStock: trimmed ? Number(trimmed) : null }, (message, error) => {
+            get('stockSync').textContent = message;
+            get('stockSync').classList.toggle('out', Boolean(error));
+          });
+      });
+    }
     const location = cell(row, '', 'rack');
     button(location, part.rack || '입력', () => {
       const raw = prompt(part.name + ' 랙 번호', part.rack || '');
@@ -324,7 +347,7 @@ function renderInventory(parts, balances) {
       change({ type: 'rack', sku: part.sku, rack });
     });
     location.firstChild.setAttribute('aria-label', part.name + ' 랙 번호 ' + (part.rack || '입력'));
-    cell(row, integer.format(qty) + '개', qty === 0 ? 'number stock-empty' : 'number');
+    cell(row, integer.format(qty) + '개' + (overview && part.targetStock != null ? ' / 적정 ' + integer.format(part.targetStock) : ''), qty === 0 ? 'number stock-empty' : 'number');
   }
   get('visibleParts').textContent = '표시 ' + integer.format(inventory.rows.length) + '종 / 전체 ' + integer.format(parts.length) + '종';
   if (!inventory.rows.length) cell(inventory.insertRow(), '검색 결과가 없습니다.').colSpan = 4;
@@ -341,6 +364,7 @@ function render() {
     balances.set(move.sku, (balances.get(move.sku) ?? 0) + delta);
   }
   renderInventory(data.parts, balances);
+  if (activeTab === 'repair') renderMaintenance(data.maintenance ?? []);
   const log = get('log');
   log.replaceChildren();
   for (const move of data.movements.slice().reverse()) {
@@ -457,11 +481,13 @@ document.addEventListener('visibilitychange', () => {
 render();
 
 const stockColumns = {
-  sku: ['품번', '부품번호', '부품코드', 'sku'],
-  name: ['부품명', '품명'],
-  qty: ['현재고', '재고수량', '초기재고', '수량', '재고'],
+  sku: ['품번', '부품번호', '부품코드', '상품코드', 'sku', 'productcode'],
+  name: ['부품명', '품명', '상품명', 'productname(required)'],
+  qty: ['현재고', '재고수량', '초기재고', '기초재고', '수량', '재고', 'basicstock'],
   maker: ['제조사', '브랜드'],
-  rack: ['랙번호', '랙', '보관위치', '위치']
+  rack: ['랙번호', '랙', '보관위치', '위치', 'location'],
+  barcode: ['바코드', 'barcode'],
+  targetStock: ['적정재고', 'appropriatestock']
 };
 
 function readStockRows(sheet) {
@@ -498,7 +524,10 @@ function readStockRows(sheet) {
       throw new Error(number + '행의 현재고를 0~1,000,000 사이 정수로 입력해 주세요.');
     }
     if (items.has(sku)) throw new Error(number + '행에 중복 품번이 있습니다. 품번당 한 줄로 합쳐 주세요.');
-    items.set(sku, { sku, name, maker, rack, qty });
+    const targetRaw = field('targetStock').replace(/,/g, '');
+    if (targetRaw && !/^\d+$/.test(targetRaw)) throw new Error(number + '행의 적정재고를 확인해 주세요.');
+    items.set(sku, { sku, name, maker, rack, qty, barcode: field('barcode'),
+      targetStock: targetRaw ? Number(targetRaw) : null });
   });
   if (!items.size) throw new Error('등록할 재고 데이터가 없습니다.');
   return items;
@@ -566,6 +595,7 @@ function clearSession(message) {
   get('operator').textContent = '입장 대기';
   get('loginStatus').textContent = message;
   get('loginForm').reset();
+  resetRepairForm();
   updateEntryStatus();
   render();
 }
@@ -620,3 +650,66 @@ try { get('backup').hidden = !localStorage.getItem(key); } catch {}
 refresh();
 window.addEventListener('focus', refresh);
 setInterval(() => { if (!document.hidden && activeTab === 'stock') refresh(); }, 15000);
+
+const repairFields = {
+  equipment: 'repairEquipment', date: 'repairDate', status: 'repairStatus',
+  work: 'repairWork', partsCost: 'repairParts', laborCost: 'repairLabor',
+  meter: 'repairMeter', unit: 'repairUnit', note: 'repairNote'
+};
+
+function renderMaintenance(rows) {
+  const query = get('repairSearch').value.trim().toLowerCase();
+  const table = get('repairLog');
+  table.replaceChildren();
+  const ordered = rows.slice().sort((a, b) => b.date.localeCompare(a.date) || b.updatedAt.localeCompare(a.updatedAt));
+  for (const job of ordered) {
+    if (![job.equipment, job.work, job.status, job.operator?.name, job.note].join(' ').toLowerCase().includes(query)) continue;
+    const row = table.insertRow();
+    cell(row, job.date);
+    cell(row, job.equipment);
+    cell(row, job.work + (job.note ? '\n' + job.note : ''), 'repair-note');
+    cell(row, job.status);
+    cell(row, job.meter === null ? '—' : integer.format(job.meter) + ' ' + (job.unit === 'h' ? '시간' : 'km'));
+    cell(row, integer.format(job.partsCost) + ' / ' + integer.format(job.laborCost) + '원');
+    cell(row, job.operator?.name || '미기록');
+    button(cell(row, ''), '수정', () => {
+      editingRepair = { id: job.id, revision: job.revision };
+      for (const [key, id] of Object.entries(repairFields)) get(id).value = job[key] ?? '';
+      get('saveRepair').textContent = '정비 수정 저장';
+      get('resetRepair').hidden = false;
+      get('repairEquipment').focus();
+    });
+  }
+  if (!table.rows.length) cell(table.insertRow(), '표시할 정비 이력이 없습니다.').colSpan = 8;
+}
+
+function resetRepairForm() {
+  editingRepair = undefined;
+  get('repairForm').reset();
+  get('repairDate').value = shortDate.format(new Date());
+  get('saveRepair').textContent = '정비 등록';
+  get('resetRepair').hidden = true;
+}
+
+get('repairSearch').oninput = () => renderMaintenance(read().maintenance ?? []);
+get('reloadRepair').onclick = async () => {
+  try { applyState(await api('/api/state')); get('repairFeedback').textContent = '최신 정비 이력을 불러왔습니다.'; }
+  catch (error) { get('repairFeedback').textContent = error.message; }
+};
+get('resetRepair').onclick = resetRepairForm;
+get('repairForm').onsubmit = async event => {
+  event.preventDefault();
+  const save = get('saveRepair');
+  if (save.disabled) return;
+  const values = Object.fromEntries(Object.entries(repairFields).map(([key, id]) => [key, get(id).value]));
+  const action = { type: 'maintenance', ...(editingRepair ?? { id: crypto.randomUUID(), revision: null }),
+    ...values, partsCost: Number(values.partsCost), laborCost: Number(values.laborCost),
+    meter: values.meter === '' ? null : Number(values.meter) };
+  save.disabled = true;
+  try {
+    if (await change(action, (message, error) => {
+      get('repairFeedback').textContent = message;
+      get('repairFeedback').classList.toggle('out', Boolean(error));
+    })) resetRepairForm();
+  } finally { save.disabled = false; }
+};

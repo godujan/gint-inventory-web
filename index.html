@@ -19,7 +19,12 @@
 #outConfirm{border:1px solid #cbdad4;border-radius:15px;padding:22px;color:#172b27;width:min(93%,450px)}
 #outConfirm::backdrop{background:#132e2890}#outConfirm input{margin-bottom:12px}
 #outError{color:#963a20}
-#loginPanel form{display:grid;gap:8px;max-width:420px}#loginPanel input{margin-bottom:6px}#loginPanel button{justify-self:start}</style></head><body>
+#loginPanel form{display:grid;gap:8px;max-width:420px}#loginPanel input{margin-bottom:6px}#loginPanel button{justify-self:start}
+.repair-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:12px}.repair-fields .wide{grid-column:1/-1}
+.repair-fields textarea,.repair-fields select{width:100%;min-height:44px;font:inherit;border:1px solid #cbdad4;border-radius:9px;padding:8px 12px;background:#f9fbfa}
+.repair-fields textarea{min-height:65px}#repairPanel table{min-width:760px}.repair-note{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:640px){.repair-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.modes{flex-wrap:wrap}.modes button{flex-basis:40%}}
+</style></head><body>
 <header><div><strong>부품 재고관리</strong><div><span id="operator">담당자 확인 중</span> <a id="signOut" href="#" hidden>나가기</a><br><span id="today"></span></div></div></header>
 <main>
 <section id="loginPanel"><h1>구성 부품창고</h1>
@@ -29,7 +34,7 @@
 <div id="setupFields" hidden><label for="entrySetup">최초 설정 코드</label><input id="entrySetup" autocomplete="off"><label for="entryConfirm">공용 비밀번호 확인</label><input id="entryConfirm" type="password" autocomplete="new-password"></div>
 <button id="entrySubmit" class="primary">입장</button>
 </form><p id="loginStatus" role="status"></p></section>
-<div id="inventoryApp" hidden><div class="modes" role="tablist" aria-label="재고관리 메뉴"><button id="in" class="active" role="tab" aria-selected="true" aria-controls="inPanel">입고</button><button id="out" role="tab" aria-selected="false" aria-controls="outPanel" tabindex="-1">출고</button><button id="stock" role="tab" aria-selected="false" aria-controls="stockPanel" tabindex="-1">재고현황</button></div>
+<div id="inventoryApp" hidden><div class="modes" role="tablist" aria-label="재고관리 메뉴"><button id="in" class="active" role="tab" aria-selected="true" aria-controls="inPanel">입고</button><button id="out" role="tab" aria-selected="false" aria-controls="outPanel" tabindex="-1">출고</button><button id="stock" role="tab" aria-selected="false" aria-controls="stockPanel" tabindex="-1">부품재고</button><button id="repair" role="tab" aria-selected="false" aria-controls="repairPanel" tabindex="-1">일반 정비</button></div>
 <section id="stockPanel" role="tabpanel" aria-labelledby="stock" hidden>
 <div class="dashboard-head"><div><h1>재고현황</h1><p id="stockSync" class="hint" role="status"></p></div><button id="refreshStock" type="button">새로고침</button></div>
 <dl class="metrics">
@@ -38,6 +43,21 @@
 <div><dt>품절 품목</dt><dd id="emptyCount">–</dd></div>
 </dl>
 <div id="stockOverview"></div></section>
+<section id="repairPanel" role="tabpanel" aria-labelledby="repair" hidden>
+<div class="dashboard-head"><h1>일반 정비관리</h1><button id="reloadRepair" type="button">새로고침</button></div>
+<form id="repairForm"><div class="repair-fields">
+<div><label for="repairEquipment">장비·차량번호</label><input id="repairEquipment" required maxlength="80" placeholder="차량번호 또는 농기계 관리번호"></div>
+<div><label for="repairDate">정비일</label><input id="repairDate" type="date" required></div>
+<div><label for="repairStatus">진행 상태</label><select id="repairStatus"><option>접수</option><option>작업 중</option><option>완료</option></select></div>
+<div class="wide"><label for="repairWork">정비 내용</label><textarea id="repairWork" required maxlength="1000"></textarea></div>
+<div><label for="repairParts">부품비 (원)</label><input id="repairParts" type="number" min="0" max="1000000000" step="1"></div>
+<div><label for="repairLabor">공임 (원)</label><input id="repairLabor" type="number" min="0" max="1000000000" step="1"></div>
+<div><label for="repairMeter">주행거리·사용시간</label><div class="row"><input id="repairMeter" type="number" min="0" max="1000000000" step="1"><select id="repairUnit" aria-label="계기 단위"><option value="km">km</option><option value="h">시간</option></select></div></div>
+<div class="wide"><label for="repairNote">메모</label><textarea id="repairNote" maxlength="1000"></textarea></div>
+</div><div class="row"><button id="saveRepair" class="primary">정비 등록</button><button id="resetRepair" type="button" hidden>수정 취소</button></div></form>
+<p id="repairFeedback" role="status"></p>
+<h2>정비 이력</h2><label for="repairSearch">정비 이력 검색</label><input id="repairSearch" placeholder="장비번호, 정비 내용, 담당자, 진행 상태">
+<div class="scroll"><table><thead><tr><th>정비일</th><th>장비번호</th><th>정비 내용</th><th>상태</th><th>계기</th><th>부품비 / 공임</th><th>담당자</th><th>처리</th></tr></thead><tbody id="repairLog"></tbody></table></div></section>
 <div id="workArea"><div class="grid"><section>
 <div id="inPanel" role="tabpanel" aria-labelledby="in"><h1>입고 처리</h1><div id="scanner">
 <form id="scanForm"><label for="code">부품 바코드 또는 QR 값</label><div class="row"><input id="code" placeholder="스캔하거나 품번 입력" autocomplete="off" required maxlength="100"><button class="primary" id="submitScan">입고 처리</button></div></form>
@@ -47,10 +67,10 @@
 <form id="registerForm" hidden><label for="name">새 부품명</label><input id="name" required maxlength="100"><label for="maker">제조사</label><input id="maker" maxlength="50" placeholder="예시 · TYM"><label for="rack">랙 번호</label><input id="rack" maxlength="50" placeholder="예시 · A-03"><button class="primary">부품 등록 후 입고</button> <button type="button" id="cancelRegister">취소</button></form>
 </div></div><div id="outPanel" role="tabpanel" aria-labelledby="out" hidden><h1>출고 처리</h1></div></section><section id="stockSide"><div id="stockList"><h2>현재고</h2><label for="search">부품 검색</label><input id="search" placeholder="품번, 부품명, 제조사, 랙 번호"><div id="stockFilters" class="stock-filters" hidden>
 <div><label for="rackFilter">랙 위치</label><select id="rackFilter"><option value="all">전체 랙</option><option value="missing">랙 미지정</option></select></div>
-<div><label for="quantityFilter">재고 상태</label><select id="quantityFilter"><option value="all">전체 상태</option><option value="available">재고 있음</option><option value="empty">품절</option></select></div>
+<div><label for="quantityFilter">재고 상태</label><select id="quantityFilter"><option value="all">전체 상태</option><option value="available">재고 있음</option><option value="low">적정재고 미만</option><option value="empty">품절</option></select></div>
 </div><p id="visibleParts" class="hint" hidden></p><div class="scroll"><table><thead><tr><th>부품</th><th>품번</th><th>랙 번호</th><th class="number">수량</th></tr></thead><tbody id="inventory"></tbody></table></div><p class="hint">로그인한 담당자끼리 재고와 이력을 공유합니다.</p></div></section></div>
 <section class="stock-import"><h2>초기 재고 엑셀 등록</h2><button id="backup" type="button" hidden>이전 브라우저 재고 백업 다운로드</button>
-<p class="hint">첫 시트의 1행에 품번, 부품명, 현재고를 넣어 주세요. 제조사와 랙 번호도 등록할 수 있습니다. 이력이 있는 품번은 건너뜁니다.</p>
+<p class="hint">첫 시트의 1행에 품번, 부품명, 현재고를 넣어 주세요. 제조사, 랙 번호, 별도 바코드, 적정재고도 등록할 수 있습니다. 이력이 있는 품번은 건너뜁니다.</p>
 <form id="importForm"><label for="stockFile">재고현황 파일 (.xlsx)</label><div class="row"><input id="stockFile" type="file" accept=".xlsx" required><button id="importButton" class="primary">엑셀 업로드</button><a href="initial-stock-template.xlsx" download>양식 다운로드</a></div></form>
 <p id="importStatus" role="status" aria-live="polite"></p></section>
 <section><h2>입·출고 이력</h2><div class="scroll"><table id="history"><thead><tr><th>일시 (한국)</th><th>구분</th><th>부품</th><th>담당자</th><th class="number">수량</th><th>처리</th></tr></thead><tbody id="log"></tbody></table></div></section></div></div></main><div id="scanNotice" role="status" hidden></div>
