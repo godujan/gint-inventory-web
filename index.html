@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>부품 재고관리</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef2f1;color:#172b27;font:16px system-ui,sans-serif}header{background:#132e28;color:white}header>div,main{max-width:1060px;margin:auto;padding:24px}header>div{display:flex;justify-content:space-between;align-items:center;gap:12px}header strong{font-size:20px}#today{font-size:14px;color:#bad4c9}section{background:white;border:1px solid #dce6e1;border-radius:16px;padding:24px;margin-bottom:18px}h1{font-size:30px;margin:0 0 20px}h2{font-size:20px;margin:0 0 16px}.grid{display:grid;grid-template-columns:1.2fr 1fr;gap:18px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.modes{display:flex;gap:8px;margin-bottom:22px}button,input{font:inherit;border-radius:9px;min-height:44px;padding:9px 13px;border:1px solid #cbdad4}input{width:100%;min-width:0;background:#f9fbfa}button{background:#fff;color:#173b30;cursor:pointer;font-weight:650}button:hover{border-color:#16845c}button.active,button.primary{color:white;background:#126147;border-color:#126147}input:focus-visible,button:focus-visible{outline:3px solid #48a688;outline-offset:2px}label{display:block;font-size:15px;font-weight:650;margin-bottom:7px}#scanForm .row{flex-wrap:nowrap}#scanForm input{flex:1}p{line-height:1.5}.hint{color:#4f655e;font-size:14px}#status{background:#edf6f1;padding:12px;border-radius:9px;margin-bottom:0;min-height:46px}#status.error{background:#fff0ea;color:#912809}video{width:100%;max-height:260px;background:#132e28;margin-top:12px;border-radius:9px}table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:12px 8px;text-align:left;border-bottom:1px solid #e4ebe7;vertical-align:top}th{color:#50665e;background:#f5f8f6}td button{font-size:14px;min-height:36px}td .row{gap:5px}.scroll{overflow:auto}#history{min-width:580px}#registerForm{margin-top:15px;padding:14px;background:#f2f7f4;border-radius:10px}#registerForm input{margin-bottom:10px}[hidden]{display:none!important}#search{margin-bottom:12px}.number{text-align:right;font-variant-numeric:tabular-nums}.tag{font-weight:700;color:#126147}.out{color:#a24023}@media(max-width:760px){.grid{display:block}main,header>div{padding:14px}section{padding:16px}h1{font-size:25px}}
+.modes button{flex:1}.rack{white-space:nowrap}.stock-import input{max-width:380px}#importStatus{margin-bottom:0}header a{color:#bad4c9;margin-left:8px}
+.dashboard-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:18px}
+.dashboard-head h1{margin:0}.dashboard-head p{margin:3px 0 0}
+.metrics{margin:0 0 22px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.metrics>div{background:#edf6f1;border:1px solid #dce6e1;border-radius:10px;padding:14px}
+.metrics>div:last-child{background:#fff5ed;border-color:#f4ded2}
+.metrics dt{font-size:14px;font-weight:650;color:#405e53}
+.metrics dd{margin:4px 0 0;font-size:clamp(18px,4vw,30px);font-weight:750;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.stock-filters{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.stock-filters select{width:100%;font:inherit;min-height:44px;color:inherit;background:#f9fbfa;border:1px solid #cbdad4;border-radius:9px;padding:8px 12px}
+.stock-empty{color:#9b3d19;font-weight:700}#stockPanel table{min-width:420px}
+@media(max-width:420px){.metrics>div{padding:9px}.metrics dt{font-size:13px}}
+
+#scanNotice{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:5;padding:10px 16px;background:#126147;color:white;border-radius:12px;max-width:calc(100% - 28px);box-shadow:0 4px 14px #12382d55}
+#outConfirm{border:1px solid #cbdad4;border-radius:15px;padding:22px;color:#172b27;width:min(93%,450px)}
+#outConfirm::backdrop{background:#132e2890}#outConfirm input{margin-bottom:12px}
+#outError{color:#963a20}
+#loginPanel form{display:grid;gap:8px;max-width:420px}#loginPanel input{margin-bottom:6px}#loginPanel button{justify-self:start}</style></head><body>
+<header><div><strong>부품 재고관리</strong><div><span id="operator">담당자 확인 중</span> <a id="signOut" href="#" hidden>나가기</a><br><span id="today"></span></div></div></header>
+<main>
+<section id="loginPanel"><h1>구성 부품창고</h1>
+<form id="loginForm">
+<label for="entryName">담당자 이름</label><input id="entryName" placeholder="실제 작업자 이름" autocomplete="name" maxlength="60" required>
+<label for="entryPassword">구성 공용 비밀번호</label><input id="entryPassword" type="password" autocomplete="current-password" minlength="8" maxlength="72" required>
+<div id="setupFields" hidden><label for="entrySetup">최초 설정 코드</label><input id="entrySetup" autocomplete="off"><label for="entryConfirm">공용 비밀번호 확인</label><input id="entryConfirm" type="password" autocomplete="new-password"></div>
+<button id="entrySubmit" class="primary">입장</button>
+</form><p id="loginStatus" role="status"></p></section>
+<div id="inventoryApp" hidden><div class="modes" role="tablist" aria-label="재고관리 메뉴"><button id="in" class="active" role="tab" aria-selected="true" aria-controls="inPanel">입고</button><button id="out" role="tab" aria-selected="false" aria-controls="outPanel" tabindex="-1">출고</button><button id="stock" role="tab" aria-selected="false" aria-controls="stockPanel" tabindex="-1">재고현황</button></div>
+<section id="stockPanel" role="tabpanel" aria-labelledby="stock" hidden>
+<div class="dashboard-head"><div><h1>재고현황</h1><p id="stockSync" class="hint" role="status"></p></div><button id="refreshStock" type="button">새로고침</button></div>
+<dl class="metrics">
+<div><dt>등록 품목</dt><dd id="partCount">–</dd></div>
+<div><dt>총 재고 수량</dt><dd id="stockCount">–</dd></div>
+<div><dt>품절 품목</dt><dd id="emptyCount">–</dd></div>
+</dl>
+<div id="stockOverview"></div></section>
+<div id="workArea"><div class="grid"><section>
+<div id="inPanel" role="tabpanel" aria-labelledby="in"><h1>입고 처리</h1><div id="scanner">
+<form id="scanForm"><label for="code">부품 바코드 또는 QR 값</label><div class="row"><input id="code" placeholder="스캔하거나 품번 입력" autocomplete="off" required maxlength="100"><button class="primary" id="submitScan">입고 처리</button></div></form>
+<p id="scanHint" class="hint">스캔하면 한국시간 기준 당일 입고로 1개가 즉시 기록됩니다.</p>
+<button id="camera" type="button">카메라 스캔</button> <a id="openBrowser" href="/" target="_blank" rel="noopener" hidden>새 탭에서 열기</a><video id="video" playsinline muted hidden></video>
+<p id="status" role="status" aria-live="polite">스캔 대기 중</p>
+<form id="registerForm" hidden><label for="name">새 부품명</label><input id="name" required maxlength="100"><label for="maker">제조사</label><input id="maker" maxlength="50" placeholder="예시 · TYM"><label for="rack">랙 번호</label><input id="rack" maxlength="50" placeholder="예시 · A-03"><button class="primary">부품 등록 후 입고</button> <button type="button" id="cancelRegister">취소</button></form>
+</div></div><div id="outPanel" role="tabpanel" aria-labelledby="out" hidden><h1>출고 처리</h1></div></section><section id="stockSide"><div id="stockList"><h2>현재고</h2><label for="search">부품 검색</label><input id="search" placeholder="품번, 부품명, 제조사, 랙 번호"><div id="stockFilters" class="stock-filters" hidden>
+<div><label for="rackFilter">랙 위치</label><select id="rackFilter"><option value="all">전체 랙</option><option value="missing">랙 미지정</option></select></div>
+<div><label for="quantityFilter">재고 상태</label><select id="quantityFilter"><option value="all">전체 상태</option><option value="available">재고 있음</option><option value="empty">품절</option></select></div>
+</div><p id="visibleParts" class="hint" hidden></p><div class="scroll"><table><thead><tr><th>부품</th><th>품번</th><th>랙 번호</th><th class="number">수량</th></tr></thead><tbody id="inventory"></tbody></table></div><p class="hint">로그인한 담당자끼리 재고와 이력을 공유합니다.</p></div></section></div>
+<section class="stock-import"><h2>초기 재고 엑셀 등록</h2><button id="backup" type="button" hidden>이전 브라우저 재고 백업 다운로드</button>
+<p class="hint">첫 시트의 1행에 품번, 부품명, 현재고를 넣어 주세요. 제조사와 랙 번호도 등록할 수 있습니다. 이력이 있는 품번은 건너뜁니다.</p>
+<form id="importForm"><label for="stockFile">재고현황 파일 (.xlsx)</label><div class="row"><input id="stockFile" type="file" accept=".xlsx" required><button id="importButton" class="primary">엑셀 업로드</button><a href="initial-stock-template.xlsx" download>양식 다운로드</a></div></form>
+<p id="importStatus" role="status" aria-live="polite"></p></section>
+<section><h2>입·출고 이력</h2><div class="scroll"><table id="history"><thead><tr><th>일시 (한국)</th><th>구분</th><th>부품</th><th>담당자</th><th class="number">수량</th><th>처리</th></tr></thead><tbody id="log"></tbody></table></div></section></div></div></main><div id="scanNotice" role="status" hidden></div>
+<dialog id="outConfirm" aria-labelledby="outTitle">
+<form id="outForm">
+<h2 id="outTitle">출고 수량 확인</h2>
+<p id="outPart"></p><p id="outBalance"></p>
+<label for="outQty">실제 출고 수량</label><input id="outQty" type="number" min="1" inputmode="numeric" step="1" required>
+<p id="outAfter" class="hint"></p>
+<p id="outError" role="status"></p>
+<div class="row"><button id="commitOut" class="primary">수량 확인 후 출고</button><button id="cancelOut" type="button">취소</button></div>
+</form>
+</dialog>
+<script src="exceljs.min.js" defer></script><script src="zxing-browser.min.js" defer></script><script src="online-config.js" defer></script><script src="online-session.js" defer></script><script src="app.js" defer></script></body></html>
