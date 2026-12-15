@@ -62,27 +62,41 @@ function closeRegister() {
   get('registerForm').hidden = true;
   get('registerForm').reset();
 }
-function armBeep() {
+async function armBeep() {
   try {
     const Audio = window.AudioContext || window.webkitAudioContext;
     if (!Audio) return;
-    beepContext ??= new Audio();
-    if (beepContext.state === 'suspended') beepContext.resume().catch(() => {});
+    if (!beepContext || beepContext.state === 'closed') beepContext = new Audio();
+    if (beepContext.state !== 'running') await beepContext.resume();
+  } catch {}
+}
+
+for (const event of ['pointerdown', 'keydown', 'touchend']) {
+  document.addEventListener(event, () => { void armBeep(); }, { passive: true, capture: true });
+}
+
+async function playScanBeep() {
+  try {
+    await armBeep();
+    if (beepContext?.state !== 'running') return;
+    const oscillator = beepContext.createOscillator();
+    const volume = beepContext.createGain();
+    const start = beepContext.currentTime;
+    oscillator.type = 'sine';
+    oscillator.frequency.setValueAtTime(1600, start);
+    volume.gain.setValueAtTime(0.001, start);
+    volume.gain.exponentialRampToValueAtTime(0.35, start + 0.008);
+    volume.gain.setValueAtTime(0.35, start + 0.12);
+    volume.gain.exponentialRampToValueAtTime(0.001, start + 0.19);
+    oscillator.connect(volume).connect(beepContext.destination);
+    oscillator.onended = () => { oscillator.disconnect(); volume.disconnect(); };
+    oscillator.start(start);
+    oscillator.stop(start + 0.20);
   } catch {}
 }
 
 function acknowledgeScan(sku) {
-  if (beepContext?.state === 'running') {
-    const oscillator = beepContext.createOscillator();
-    const volume = beepContext.createGain();
-    const start = beepContext.currentTime;
-    oscillator.frequency.value = 1150;
-    volume.gain.setValueAtTime(0.15, start);
-    volume.gain.exponentialRampToValueAtTime(0.002, start + 0.105);
-    oscillator.connect(volume).connect(beepContext.destination);
-    oscillator.start(start);
-    oscillator.stop(start + 0.11);
-  }
+  void playScanBeep();
   const notice = get('scanNotice');
   notice.textContent = '✓ 스캔 인식 · ' + sku;
   notice.hidden = false;
