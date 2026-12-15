@@ -83,15 +83,15 @@ async function playScanBeep() {
     const volume = beepContext.createGain();
     const start = beepContext.currentTime;
     oscillator.type = 'sine';
-    oscillator.frequency.setValueAtTime(1600, start);
+    oscillator.frequency.setValueAtTime(2500, start);
     volume.gain.setValueAtTime(0.001, start);
-    volume.gain.exponentialRampToValueAtTime(0.35, start + 0.008);
-    volume.gain.setValueAtTime(0.35, start + 0.12);
-    volume.gain.exponentialRampToValueAtTime(0.001, start + 0.19);
+    volume.gain.exponentialRampToValueAtTime(0.35, start + 0.005);
+    volume.gain.setValueAtTime(0.35, start + 0.06);
+    volume.gain.exponentialRampToValueAtTime(0.001, start + 0.079);
     oscillator.connect(volume).connect(beepContext.destination);
     oscillator.onended = () => { oscillator.disconnect(); volume.disconnect(); };
     oscillator.start(start);
-    oscillator.stop(start + 0.20);
+    oscillator.stop(start + 0.08);
   } catch {}
 }
 
